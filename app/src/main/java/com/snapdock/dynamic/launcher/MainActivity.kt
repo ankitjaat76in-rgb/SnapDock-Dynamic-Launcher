@@ -1,15 +1,8 @@
 package com.snapdock.dynamic.launcher
 
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
-import android.view.View
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -26,26 +19,6 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private lateinit var slotTop: LinearLayout
-    private lateinit var slotMiddle: LinearLayout
-    private lateinit var slotBottom: LinearLayout
-
-    private lateinit var tvTopBadge: TextView
-    private lateinit var tvMiddleBadge: TextView
-    private lateinit var tvBottomBadge: TextView
-
-    private lateinit var ivTopIcon: ImageView
-    private lateinit var ivMiddleIcon: ImageView
-    private lateinit var ivBottomIcon: ImageView
-
-    private lateinit var tvTopTitle: TextView
-    private lateinit var tvMiddleTitle: TextView
-    private lateinit var tvBottomTitle: TextView
-
-    private lateinit var tvTopSubtitle: TextView
-    private lateinit var tvMiddleSubtitle: TextView
-    private lateinit var tvBottomSubtitle: TextView
-
     private lateinit var rvDynamicDock: RecyclerView
     private lateinit var btnAddSlot: AppCompatButton
 
@@ -54,15 +27,14 @@ class MainActivity : AppCompatActivity() {
     private var installedApps: List<AppModel> = emptyList()
     private var installedAppsByPkg: Map<String, AppModel> = emptyMap()
 
-    private var activeSlotIndex: Int = SLOT_TOP
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        bindViews()
+        rvDynamicDock = findViewById(R.id.rvDynamicDock)
+        btnAddSlot = findViewById(R.id.btnAddSlot)
+
         loadDockSlots()
-        setupWorkspaceSlots()
         setupDynamicDock()
         loadInstalledApps()
     }
@@ -70,56 +42,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         uiScope.cancel()
-    }
-
-    private fun bindViews() {
-        slotTop = findViewById(R.id.slotTop)
-        slotMiddle = findViewById(R.id.slotMiddle)
-        slotBottom = findViewById(R.id.slotBottom)
-
-        tvTopBadge = findViewById(R.id.tvTopBadge)
-        tvMiddleBadge = findViewById(R.id.tvMiddleBadge)
-        tvBottomBadge = findViewById(R.id.tvBottomBadge)
-
-        ivTopIcon = findViewById(R.id.ivTopIcon)
-        ivMiddleIcon = findViewById(R.id.ivMiddleIcon)
-        ivBottomIcon = findViewById(R.id.ivBottomIcon)
-
-        tvTopTitle = findViewById(R.id.tvTopTitle)
-        tvMiddleTitle = findViewById(R.id.tvMiddleTitle)
-        tvBottomTitle = findViewById(R.id.tvBottomTitle)
-
-        tvTopSubtitle = findViewById(R.id.tvTopSubtitle)
-        tvMiddleSubtitle = findViewById(R.id.tvMiddleSubtitle)
-        tvBottomSubtitle = findViewById(R.id.tvBottomSubtitle)
-
-        rvDynamicDock = findViewById(R.id.rvDynamicDock)
-        btnAddSlot = findViewById(R.id.btnAddSlot)
-    }
-
-    private fun setupWorkspaceSlots() {
-        slotTop.setOnClickListener { setActiveSlot(SLOT_TOP) }
-        slotMiddle.setOnClickListener { setActiveSlot(SLOT_MIDDLE) }
-        slotBottom.setOnClickListener { setActiveSlot(SLOT_BOTTOM) }
-        setActiveSlot(activeSlotIndex)
-    }
-
-    private fun setActiveSlot(index: Int) {
-        activeSlotIndex = index
-
-        slotTop.setBackgroundResource(
-            if (index == SLOT_TOP) R.drawable.bg_slot_active else R.drawable.bg_slot_inactive
-        )
-        slotMiddle.setBackgroundResource(
-            if (index == SLOT_MIDDLE) R.drawable.bg_slot_active else R.drawable.bg_slot_inactive
-        )
-        slotBottom.setBackgroundResource(
-            if (index == SLOT_BOTTOM) R.drawable.bg_slot_active else R.drawable.bg_slot_inactive
-        )
-
-        tvTopBadge.visibility = if (index == SLOT_TOP) View.VISIBLE else View.GONE
-        tvMiddleBadge.visibility = if (index == SLOT_MIDDLE) View.VISIBLE else View.GONE
-        tvBottomBadge.visibility = if (index == SLOT_BOTTOM) View.VISIBLE else View.GONE
     }
 
     private fun setupDynamicDock() {
@@ -159,79 +81,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val app = installedAppsByPkg[pkg]
-        if (app != null) {
-            updateActiveSlotDisplay(app)
-        }
-
-        launchAppInActiveSlot(pkg)
+        launchAppFullScreen(pkg)
     }
 
-    private fun updateActiveSlotDisplay(app: AppModel) {
-        when (activeSlotIndex) {
-            SLOT_TOP -> {
-                ivTopIcon.setImageDrawable(app.appIcon)
-                ivTopIcon.visibility = View.VISIBLE
-                tvTopTitle.text = app.appName
-                tvTopSubtitle.text = app.packageName
-            }
-            SLOT_MIDDLE -> {
-                ivMiddleIcon.setImageDrawable(app.appIcon)
-                ivMiddleIcon.visibility = View.VISIBLE
-                tvMiddleTitle.text = app.appName
-                tvMiddleSubtitle.text = app.packageName
-            }
-            SLOT_BOTTOM -> {
-                ivBottomIcon.setImageDrawable(app.appIcon)
-                ivBottomIcon.visibility = View.VISIBLE
-                tvBottomTitle.text = app.appName
-                tvBottomSubtitle.text = app.packageName
-            }
-        }
-    }
-
-    private fun launchAppInActiveSlot(packageName: String) {
+    private fun launchAppFullScreen(packageName: String) {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
             Toast.makeText(this, "App not available: $packageName", Toast.LENGTH_SHORT).show()
             return
         }
 
-        launchIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
-        )
-
-        try {
-            val targetView = when (activeSlotIndex) {
-                SLOT_TOP -> slotTop
-                SLOT_MIDDLE -> slotMiddle
-                else -> slotBottom
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && targetView.width > 0 && targetView.height > 0) {
-                val loc = IntArray(2)
-                targetView.getLocationOnScreen(loc)
-                val bounds = Rect(
-                    loc[0],
-                    loc[1],
-                    loc[0] + targetView.width,
-                    loc[1] + targetView.height
-                )
-                val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
-                startActivity(launchIntent, options.toBundle())
-            } else {
-                startActivity(launchIntent)
-            }
-        } catch (_: Exception) {
-            // Fallback to normal launch intent if multi-window bounds are not supported
-            val fallbackIntent = packageManager.getLaunchIntentForPackage(packageName)
-            if (fallbackIntent != null) {
-                fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(fallbackIntent)
-            }
-        }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(launchIntent)
     }
 
     private fun showAppPickerDialog(position: Int, slot: DockSlotItem) {
@@ -290,9 +151,5 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_SLOT_COUNT = "dock_slot_count"
         private const val KEY_SLOT_PREFIX = "dock_slot_pkg_"
         private const val DEFAULT_SLOT_COUNT = 10
-
-        private const val SLOT_TOP = 0
-        private const val SLOT_MIDDLE = 1
-        private const val SLOT_BOTTOM = 2
     }
 }
