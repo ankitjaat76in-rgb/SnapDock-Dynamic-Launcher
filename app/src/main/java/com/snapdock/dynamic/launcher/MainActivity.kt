@@ -2,11 +2,15 @@ package com.snapdock.dynamic.launcher
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatButton
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +23,8 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private lateinit var tvOverlayStatus: TextView
+    private lateinit var btnToggleFloatingDock: AppCompatButton
     private lateinit var rvDynamicDock: RecyclerView
     private lateinit var btnAddSlot: AppCompatButton
 
@@ -27,21 +33,128 @@ class MainActivity : AppCompatActivity() {
     private var installedApps: List<AppModel> = emptyList()
     private var installedAppsByPkg: Map<String, AppModel> = emptyMap()
 
+    private var hasShownPermissionDialog = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        tvOverlayStatus = findViewById(R.id.tvOverlayStatus)
+        btnToggleFloatingDock = findViewById(R.id.btnToggleFloatingDock)
         rvDynamicDock = findViewById(R.id.rvDynamicDock)
         btnAddSlot = findViewById(R.id.btnAddSlot)
 
         loadDockSlots()
         setupDynamicDock()
+        setupOverlayControls()
         loadInstalledApps()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateOverlayStateAndService(promptIfMissing = !hasShownPermissionDialog)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         uiScope.cancel()
+    }
+
+    private fun setupOverlayControls() {
+        btnToggleFloatingDock.setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                requestOverlayPermission()
+                return@setOnClickListener
+            }
+
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val currentlyEnabled = prefs.getBoolean(KEY_FLOATING_ENABLED, true)
+            val newEnabled = !currentlyEnabled
+            prefs.edit().putBoolean(KEY_FLOATING_ENABLED, newEnabled).apply()
+
+            if (newEnabled) {
+                startFloatingDockService()
+            } else {
+                stopFloatingDockService()
+            }
+            updateOverlayUi(hasPermission = true, enabled = newEnabled)
+        }
+    }
+
+    private fun updateOverlayStateAndService(promptIfMissing: Boolean) {
+        val hasPermission = Settings.canDrawOverlays(this)
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean(KEY_FLOATING_ENABLED, true)
+
+        if (!hasPermission) {
+            updateOverlayUi(hasPermission = false, enabled = false)
+            if (promptIfMissing) {
+                hasShownPermissionDialog = true
+                showOverlayPermissionDialog()
+            }
+            return
+        }
+
+        if (enabled) {
+            startFloatingDockService()
+        } else {
+            stopFloatingDockService()
+        }
+        updateOverlayUi(hasPermission = true, enabled = enabled)
+    }
+
+    private fun updateOverlayUi(hasPermission: Boolean, enabled: Boolean) {
+        when {
+            !hasPermission -> {
+                tvOverlayStatus.text = "Overlay permission required for floating dock"
+                btnToggleFloatingDock.text = "Enable Overlay Permission"
+            }
+            enabled -> {
+                tvOverlayStatus.text = "Floating dock is active over other apps"
+                btnToggleFloatingDock.text = "Turn Off Floating Dock"
+            }
+            else -> {
+                tvOverlayStatus.text = "Floating dock is paused"
+                btnToggleFloatingDock.text = "Turn On Floating Dock"
+            }
+        }
+    }
+
+    private fun showOverlayPermissionDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Allow Floating Dock")
+            .setMessage("SnapDock needs \"Display over other apps\" permission to keep your scrollable app dock pinned at the bottom of the screen while you use other apps.")
+            .setPositiveButton("Open Settings") { _, _ -> requestOverlayPermission() }
+            .setNegativeButton("Later", null)
+            .show()
+    }
+
+    private fun requestOverlayPermission() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        startActivity(intent)
+    }
+
+    private fun startFloatingDockService() {
+        val intent = Intent(this, FloatingDockService::class.java)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun stopFloatingDockService() {
+        val intent = Intent(this, FloatingDockService::class.java)
+        stopService(intent)
+    }
+
+    private fun refreshFloatingDockService() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (Settings.canDrawOverlays(this) && prefs.getBoolean(KEY_FLOATING_ENABLED, true)) {
+            val intent = Intent(this, FloatingDockService::class.java).apply {
+                action = FloatingDockService.ACTION_REFRESH
+            }
+            ContextCompat.startForegroundService(this, intent)
+        }
     }
 
     private fun setupDynamicDock() {
@@ -144,12 +257,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         editor.apply()
+        refreshFloatingDockService()
     }
 
     companion object {
-        private const val PREFS_NAME = "snapdock_prefs"
-        private const val KEY_SLOT_COUNT = "dock_slot_count"
-        private const val KEY_SLOT_PREFIX = "dock_slot_pkg_"
-        private const val DEFAULT_SLOT_COUNT = 10
+        internal const val PREFS_NAME = "snapdock_prefs"
+        internal const val KEY_SLOT_COUNT = "dock_slot_count"
+        internal const val KEY_SLOT_PREFIX = "dock_slot_pkg_"
+        internal const val KEY_FLOATING_ENABLED = "floating_dock_enabled"
+        internal const val DEFAULT_SLOT_COUNT = 10
     }
 }

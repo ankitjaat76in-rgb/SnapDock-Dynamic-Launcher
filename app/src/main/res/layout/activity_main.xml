@@ -5,13 +5,47 @@
     android:background="@color/bg_dark"
     android:orientation="vertical">
 
-    <!-- Clean dark/empty home screen area -->
-    <View
+    <!-- Clean dark home screen area with minimal floating dock toggle -->
+    <LinearLayout
         android:id="@+id/homeSpace"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@android:color/transparent" />
+        android:background="@android:color/transparent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/tvOverlayStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:text="Floating dock ready"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnToggleFloatingDock"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_dock_item"
+            android:paddingHorizontal="20dp"
+            android:text="Disable Floating Dock"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:text="Long-press any dock slot below to assign or change apps"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <!-- Fixed 85dp Bottom Navigation Dock -->
     <LinearLayout
