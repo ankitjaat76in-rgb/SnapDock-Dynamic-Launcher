@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SnapDock Dynamic Launcher</string>
+    <string name="slot_top">Top Workspace</string>
+    <string name="slot_middle">Middle Workspace</string>
+    <string name="slot_bottom">Bottom Workspace</string>
+    <string name="slot_hint">Tap to select target • Tap a dock app to launch</string>
+    <string name="slot_active_badge">ACTIVE</string>
+    <string name="add_dock_slot">Add dock slot</string>
+</resources>
